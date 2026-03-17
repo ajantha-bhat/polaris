@@ -2191,6 +2191,15 @@ public abstract class AbstractIcebergCatalogTest extends CatalogTests<IcebergCat
   }
 
   @Test
+  public void testRegisterViewWithSlashlessMetadataLocation() {
+    IcebergCatalog catalog = catalog();
+    Assertions.assertThatThrownBy(
+            () -> catalog.registerView(TABLE, "metadata_location_without_slashes"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Invalid metadata file location");
+  }
+
+  @Test
   public void testConcurrencyConflictCreateTableUpdatedDuringFinalTransaction() {
     Assumptions.assumeTrue(
         requiresNamespaceCreate(),

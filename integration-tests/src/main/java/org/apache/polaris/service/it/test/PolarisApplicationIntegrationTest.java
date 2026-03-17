@@ -60,6 +60,12 @@ import org.apache.iceberg.rest.RESTSessionCatalog;
 import org.apache.iceberg.rest.auth.OAuth2Properties;
 import org.apache.iceberg.types.Types;
 import org.apache.iceberg.util.EnvironmentUtil;
+import org.apache.iceberg.view.BaseView;
+import org.apache.iceberg.view.ImmutableSQLViewRepresentation;
+import org.apache.iceberg.view.ImmutableViewVersion;
+import org.apache.iceberg.view.View;
+import org.apache.iceberg.view.ViewMetadata;
+import org.apache.iceberg.view.ViewMetadataParser;
 import org.apache.polaris.core.admin.model.AwsStorageConfigInfo;
 import org.apache.polaris.core.admin.model.Catalog;
 import org.apache.polaris.core.admin.model.CatalogProperties;
@@ -486,6 +492,59 @@ public class PolarisApplicationIntegrationTest {
           .returns(tableMetadata.location(), BaseTable::location)
           .returns(tableMetadata.uuid(), bt -> bt.uuid().toString())
           .returns(tableMetadata.schema().columns(), bt -> bt.schema().columns());
+    }
+  }
+
+  @Test
+  public void testIcebergRegisterViewInExternalCatalog() throws IOException {
+    String catalogName = client.newEntityName("testIcebergRegisterViewInExternalCatalogExternal");
+    createCatalog(
+        catalogName,
+        Catalog.TypeEnum.EXTERNAL,
+        principalRoleName,
+        FileStorageConfigInfo.builder(StorageConfigInfo.StorageTypeEnum.FILE)
+            .setAllowedLocations(List.of(baseLocation.toString()))
+            .build(),
+        baseLocation.toString());
+    try (RESTSessionCatalog sessionCatalog = newSessionCatalog(catalogName);
+        HadoopFileIO fileIo = new HadoopFileIO(new Configuration())) {
+      SessionCatalog.SessionContext sessionContext = SessionCatalog.SessionContext.createEmpty();
+      Namespace ns = Namespace.of("db1");
+      sessionCatalog.createNamespace(sessionContext, ns);
+      TableIdentifier viewIdentifier = TableIdentifier.of(ns, "the_view");
+      String location = baseLocation.resolve("testIcebergRegisterViewInExternalCatalog").toString();
+      String metadataLocation = location + "/metadata/000001-494949494949494949.metadata.json";
+
+      ViewMetadata viewMetadata =
+          ViewMetadata.buildFrom(
+                  ViewMetadata.builder()
+                      .setLocation(location)
+                      .addSchema(
+                          new Schema(Types.NestedField.required(1, "col1", Types.StringType.get())))
+                      .addVersion(
+                          ImmutableViewVersion.builder()
+                              .versionId(1)
+                              .timestampMillis(System.currentTimeMillis())
+                              .schemaId(0)
+                              .defaultNamespace(ns)
+                              .addRepresentations(
+                                  ImmutableSQLViewRepresentation.builder()
+                                      .sql("SELECT col1 FROM db1.some_table")
+                                      .dialect("spark")
+                                      .build())
+                              .build())
+                      .setCurrentVersionId(1)
+                      .build())
+              .build();
+      ViewMetadataParser.write(viewMetadata, fileIo.newOutputFile(metadataLocation));
+
+      sessionCatalog.registerView(sessionContext, viewIdentifier, metadataLocation);
+      View view = sessionCatalog.loadView(sessionContext, viewIdentifier);
+      assertThat(view)
+          .isNotNull()
+          .isInstanceOf(BaseView.class)
+          .asInstanceOf(InstanceOfAssertFactories.type(BaseView.class))
+          .returns(viewMetadata.location(), BaseView::location);
     }
   }
 

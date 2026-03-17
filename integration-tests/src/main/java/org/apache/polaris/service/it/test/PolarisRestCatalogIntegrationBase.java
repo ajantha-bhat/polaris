@@ -78,6 +78,10 @@ import org.apache.iceberg.rest.responses.ListNamespacesResponse;
 import org.apache.iceberg.rest.responses.ListTablesResponse;
 import org.apache.iceberg.rest.responses.LoadTableResponse;
 import org.apache.iceberg.types.Types;
+import org.apache.iceberg.view.ImmutableSQLViewRepresentation;
+import org.apache.iceberg.view.ImmutableViewVersion;
+import org.apache.iceberg.view.ViewMetadata;
+import org.apache.iceberg.view.ViewMetadataParser;
 import org.apache.polaris.core.admin.model.Catalog;
 import org.apache.polaris.core.admin.model.CatalogGrant;
 import org.apache.polaris.core.admin.model.CatalogPrivilege;
@@ -891,6 +895,62 @@ public abstract class PolarisRestCatalogIntegrationBase extends CatalogTests<RES
               .isEqualTo(Response.Status.NOT_MODIFIED.getStatusCode());
         }
 
+      } finally {
+        resolvingFileIO.deleteFile(fileLocation);
+      }
+    }
+  }
+
+  @Test
+  public void testRegisterAndLoadView() {
+    Namespace ns1 = Namespace.of("ns1");
+    restCatalog.createNamespace(ns1);
+    Schema schema =
+        new Schema(List.of(Types.NestedField.required(1, "col1", new Types.StringType())));
+    ViewMetadata viewMetadata =
+        ViewMetadata.buildFrom(
+                ViewMetadata.builder()
+                    .setLocation(externalCatalogBaseLocation + "/ns1/my_view")
+                    .addSchema(schema)
+                    .addVersion(
+                        ImmutableViewVersion.builder()
+                            .versionId(1)
+                            .timestampMillis(System.currentTimeMillis())
+                            .schemaId(0)
+                            .defaultNamespace(ns1)
+                            .addRepresentations(
+                                ImmutableSQLViewRepresentation.builder()
+                                    .sql("SELECT col1 FROM ns1.some_table")
+                                    .dialect("spark")
+                                    .build())
+                            .build())
+                    .setCurrentVersionId(1)
+                    .build())
+            .build();
+    try (ResolvingFileIO resolvingFileIO = new ResolvingFileIO()) {
+      initializeClientFileIO(resolvingFileIO);
+      resolvingFileIO.setConf(new Configuration());
+      String fileLocation = externalCatalogBaseLocation + "/ns1/my_view/metadata/v1.metadata.json";
+      ViewMetadataParser.write(viewMetadata, resolvingFileIO.newOutputFile(fileLocation));
+
+      Invocation registerInvocation =
+          catalogApi
+              .request("v1/" + currentCatalogName + "/namespaces/ns1/register-view")
+              .buildPost(
+                  Entity.json(
+                      Map.of("name", "my_registered_view", "metadata-location", fileLocation)));
+      try (Response registerResponse = registerInvocation.invoke()) {
+        assertThat(registerResponse.getStatus()).isEqualTo(Response.Status.OK.getStatusCode());
+
+        // Verify the view can be loaded
+        Invocation loadInvocation =
+            catalogApi
+                .request("v1/" + currentCatalogName + "/namespaces/ns1/views/my_registered_view")
+                .build("GET");
+
+        try (Response loadResponse = loadInvocation.invoke()) {
+          assertThat(loadResponse.getStatus()).isEqualTo(Response.Status.OK.getStatusCode());
+        }
       } finally {
         resolvingFileIO.deleteFile(fileLocation);
       }

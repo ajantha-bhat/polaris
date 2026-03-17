@@ -53,6 +53,7 @@ import org.apache.iceberg.rest.requests.CreateTableRequest;
 import org.apache.iceberg.rest.requests.CreateViewRequest;
 import org.apache.iceberg.rest.requests.ImmutableCreateViewRequest;
 import org.apache.iceberg.rest.requests.RegisterTableRequest;
+import org.apache.iceberg.rest.requests.RegisterViewRequest;
 import org.apache.iceberg.rest.requests.RenameTableRequest;
 import org.apache.iceberg.rest.requests.ReportMetricsRequest;
 import org.apache.iceberg.rest.requests.UpdateNamespacePropertiesRequest;
@@ -554,6 +555,44 @@ public abstract class AbstractIcebergCatalogHandlerAuthzTest extends PolarisAuth
         .cleanupAction(() -> newHandler(Set.of(PRINCIPAL_ROLE2)).dropTableWithoutPurge(TABLE_NS1_1))
         .shouldPassWith(PolarisPrivilege.TABLE_CREATE)
         .shouldPassWith(PolarisPrivilege.TABLE_FULL_METADATA)
+        .shouldPassWith(PolarisPrivilege.CATALOG_MANAGE_CONTENT)
+        .shouldPassWith(PolarisPrivilege.CATALOG_MANAGE_METADATA)
+        .createTests();
+  }
+
+  @TestFactory
+  Stream<DynamicNode> testRegisterViewPrivileges() {
+    assertSuccess(
+        adminService.grantPrivilegeOnCatalogToRole(
+            CATALOG_NAME, CATALOG_ROLE2, PolarisPrivilege.VIEW_DROP));
+    assertSuccess(
+        adminService.grantPrivilegeOnCatalogToRole(
+            CATALOG_NAME, CATALOG_ROLE2, PolarisPrivilege.VIEW_READ_PROPERTIES));
+
+    // To get a handy metadata file we can use one from another view.
+    // to avoid overlapping directories, drop the original view and recreate it via registerView
+    final String metadataLocation = newHandler().loadView(VIEW_NS1_1).metadataLocation();
+    newHandler(Set.of(PRINCIPAL_ROLE2)).dropView(VIEW_NS1_1);
+
+    final RegisterViewRequest registerRequest =
+        new RegisterViewRequest() {
+          @Override
+          public String name() {
+            return VIEW_NS1_1.name();
+          }
+
+          @Override
+          public String metadataLocation() {
+            return metadataLocation;
+          }
+        };
+
+    // Use PRINCIPAL_ROLE1 for privilege-testing, PRINCIPAL_ROLE2 for cleanup.
+    return authzTestsBuilder("registerView")
+        .action(() -> newHandler(Set.of(PRINCIPAL_ROLE1)).registerView(NS1, registerRequest))
+        .cleanupAction(() -> newHandler(Set.of(PRINCIPAL_ROLE2)).dropView(VIEW_NS1_1))
+        .shouldPassWith(PolarisPrivilege.VIEW_CREATE)
+        .shouldPassWith(PolarisPrivilege.VIEW_FULL_METADATA)
         .shouldPassWith(PolarisPrivilege.CATALOG_MANAGE_CONTENT)
         .shouldPassWith(PolarisPrivilege.CATALOG_MANAGE_METADATA)
         .createTests();

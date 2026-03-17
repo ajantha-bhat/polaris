@@ -123,6 +123,11 @@ dependencyResolutionManagement {
     mavenCentral()
     val useApacheSnapshots =
       providers.gradleProperty("useApacheSnapshots").orNull?.toBoolean() == true
+    maven {
+      name = "ApacheIcebergSnapshots"
+      url = uri("https://repository.apache.org/content/groups/snapshots/")
+      mavenContent { snapshotsOnly() }
+    }
     if (useApacheSnapshots) {
       // This is a hack to let Renovate _not_ query the Apache snapshot repository for all
       // dependencies.

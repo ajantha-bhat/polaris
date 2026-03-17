@@ -34,6 +34,10 @@ import org.apache.iceberg.Schema;
 import org.apache.iceberg.TableMetadata;
 import org.apache.iceberg.TableMetadataParser;
 import org.apache.iceberg.types.Types;
+import org.apache.iceberg.view.ImmutableSQLViewRepresentation;
+import org.apache.iceberg.view.ImmutableViewVersion;
+import org.apache.iceberg.view.ViewMetadata;
+import org.apache.iceberg.view.ViewMetadataParser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -123,6 +127,83 @@ public class OpaIcebergCatalogHandlerIT extends OpaIntegrationTestBase {
             "/api/catalog/v1/{cat}/namespaces/{ns}/tables/{tbl}", catalogName, namespace, tableName)
         .then()
         .statusCode(204);
+  }
+
+  @Test
+  void viewRegisterAndDropAuthorization() throws Exception {
+    String rootToken = this.rootToken;
+    String strangerToken = createPrincipalAndGetToken("stranger-" + UUID.randomUUID());
+    String viewName = "vw_" + UUID.randomUUID().toString().replace("-", "");
+
+    Map<String, Object> registerViewRequest =
+        buildRegisterViewRequest(viewName, baseLocation, namespace);
+
+    // Stranger cannot register view
+    given()
+        .contentType(ContentType.JSON)
+        .header("Authorization", "Bearer " + strangerToken)
+        .body(toJson(registerViewRequest))
+        .post("/api/catalog/v1/{cat}/namespaces/{ns}/register-view", catalogName, namespace)
+        .then()
+        .statusCode(403);
+
+    // Root registers view
+    given()
+        .contentType(ContentType.JSON)
+        .header("Authorization", "Bearer " + rootToken)
+        .body(toJson(registerViewRequest))
+        .post("/api/catalog/v1/{cat}/namespaces/{ns}/register-view", catalogName, namespace)
+        .then()
+        .statusCode(200);
+
+    // Root drops view
+    given()
+        .header("Authorization", "Bearer " + rootToken)
+        .delete(
+            "/api/catalog/v1/{cat}/namespaces/{ns}/views/{view}", catalogName, namespace, viewName)
+        .then()
+        .statusCode(204);
+  }
+
+  private Map<String, Object> buildRegisterViewRequest(
+      String viewName, String baseLocation, String namespace) throws Exception {
+    String viewLocation =
+        baseLocation + (baseLocation.endsWith("/") ? "" : "/") + namespace + "/" + viewName;
+    Path metadataPath =
+        Path.of(
+            URI.create(
+                viewLocation
+                    + (viewLocation.endsWith("/") ? "" : "/")
+                    + "metadata/v1.metadata.json"));
+    Files.createDirectories(metadataPath.getParent());
+    Schema schema =
+        new Schema(
+            Types.NestedField.required(1, "id", Types.LongType.get()),
+            Types.NestedField.required(2, "data", Types.StringType.get()));
+    ViewMetadata viewMetadata =
+        ViewMetadata.buildFrom(
+                ViewMetadata.builder()
+                    .setLocation(viewLocation)
+                    .addSchema(schema)
+                    .addVersion(
+                        ImmutableViewVersion.builder()
+                            .versionId(1)
+                            .timestampMillis(System.currentTimeMillis())
+                            .schemaId(0)
+                            .defaultNamespace(org.apache.iceberg.catalog.Namespace.of(namespace))
+                            .addRepresentations(
+                                ImmutableSQLViewRepresentation.builder()
+                                    .sql("SELECT id, data FROM " + namespace + ".some_table")
+                                    .dialect("spark")
+                                    .build())
+                            .build())
+                    .setCurrentVersionId(1)
+                    .build())
+            .build();
+    String metadataJson = ViewMetadataParser.toJson(viewMetadata);
+    Files.writeString(metadataPath, metadataJson);
+
+    return Map.of("name", viewName, "metadata-location", metadataPath.toUri().toString());
   }
 
   private Map<String, Object> buildCreateTableRequest(

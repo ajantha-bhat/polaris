@@ -29,6 +29,7 @@ import org.apache.iceberg.rest.requests.CreateNamespaceRequest;
 import org.apache.iceberg.rest.requests.CreateTableRequest;
 import org.apache.iceberg.rest.requests.CreateViewRequest;
 import org.apache.iceberg.rest.requests.RegisterTableRequest;
+import org.apache.iceberg.rest.requests.RegisterViewRequest;
 import org.apache.iceberg.rest.requests.RenameTableRequest;
 import org.apache.iceberg.rest.requests.UpdateNamespacePropertiesRequest;
 import org.apache.iceberg.rest.requests.UpdateTableRequest;
@@ -140,6 +141,8 @@ public final class EventAttributes {
       new AttributeKey<>("view_metadata_after", ViewMetadata.class);
   public static final AttributeKey<LoadViewResponse> LOAD_VIEW_RESPONSE =
       new AttributeKey<>("load_view_response", LoadViewResponse.class);
+  public static final AttributeKey<RegisterViewRequest> REGISTER_VIEW_REQUEST =
+      new AttributeKey<>("register_view_request", RegisterViewRequest.class);
 
   // Principal attributes
   public static final AttributeKey<String> PRINCIPAL_NAME =
