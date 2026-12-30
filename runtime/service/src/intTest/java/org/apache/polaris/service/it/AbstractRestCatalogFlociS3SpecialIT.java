@@ -61,7 +61,6 @@ import org.apache.polaris.service.it.env.PolarisClient;
 import org.apache.polaris.test.floci.aws.FlociAwsAccess;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInfo;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -92,14 +91,19 @@ abstract class AbstractRestCatalogFlociS3SpecialIT {
   protected PrincipalWithCredentials principalCredentials;
   protected String catalogName;
 
+  private boolean initialized;
+
   protected abstract FlociAwsAccess flociAwsAccess();
 
   protected boolean kmsUnavailableForStsCatalogs() {
     return true;
   }
 
-  @BeforeAll
-  void setup(PolarisApiEndpoints apiEndpoints, ClientCredentials credentials) {
+  private void initialize(PolarisApiEndpoints apiEndpoints, ClientCredentials credentials) {
+    if (initialized) {
+      return;
+    }
+
     var flociAws = flociAwsAccess();
     endpoints = apiEndpoints;
     s3Client = flociAws.s3Client();
@@ -111,15 +115,21 @@ abstract class AbstractRestCatalogFlociS3SpecialIT {
     roleName = "polaris-floci-access-role-" + UUID.randomUUID();
     roleArn = "arn:aws:iam::" + flociAws.accountId() + ":role/" + roleName;
     createRoleWithAccess(flociAws);
+    initialized = true;
   }
 
   @AfterAll
   void close() throws Exception {
-    client.close();
+    if (client != null) {
+      client.close();
+      client = null;
+    }
   }
 
   @BeforeEach
-  public void before(TestInfo testInfo) {
+  public void before(
+      TestInfo testInfo, PolarisApiEndpoints apiEndpoints, ClientCredentials credentials) {
+    initialize(apiEndpoints, credentials);
     var principalName = client.newEntityName("test-user");
     principalRoleName = client.newEntityName("test-admin");
     principalCredentials = managementApi.createPrincipalWithRole(principalName, principalRoleName);

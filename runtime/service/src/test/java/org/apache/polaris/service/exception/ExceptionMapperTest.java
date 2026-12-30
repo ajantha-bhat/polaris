@@ -26,13 +26,6 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.core.JsonGenerationException;
-import com.fasterxml.jackson.core.JsonLocation;
-import com.fasterxml.jackson.core.JsonParseException;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.google.cloud.storage.StorageException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.WebApplicationException;
@@ -73,6 +66,13 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 import org.slf4j.Logger;
 import org.slf4j.impl.Slf4jLogger;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.TokenStreamLocation;
+import tools.jackson.core.exc.StreamReadException;
+import tools.jackson.core.exc.StreamWriteException;
+import tools.jackson.databind.exc.MismatchedInputException;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Unit tests for exception mappers */
 @SuppressWarnings("resource")
@@ -183,9 +183,9 @@ public class ExceptionMapperTest {
   @MethodSource("requestBodyErrors")
   public void testRequestBodyErrorMessagesNameTheProblemWithoutInternalTypeNames(
       String json, Class<?> target, String expectedMessage) {
-    JsonProcessingException exception =
+    JacksonException exception =
         catchThrowableOfType(
-            JsonProcessingException.class, () -> new ObjectMapper().readValue(json, target));
+            JacksonException.class, () -> JsonMapper.builder().build().readValue(json, target));
     Response response = new IcebergJsonProcessingExceptionMapper().toResponse(exception);
 
     assertThat(response.getStatus()).isEqualTo(400);
@@ -217,7 +217,7 @@ public class ExceptionMapperTest {
   @Test
   public void testWebApplicationExceptionWithJsonCauseButOtherStatusIsNotUnwrapped() {
     IcebergExceptionMapper mapper = new IcebergExceptionMapper();
-    JsonParseException cause = new JsonParseException((JsonParser) null, "Unexpected end-of-input");
+    StreamReadException cause = new StreamReadException("Unexpected end-of-input");
 
     Response response =
         mapper.toResponse(
@@ -232,14 +232,14 @@ public class ExceptionMapperTest {
   @Test
   public void testWebApplicationExceptionWrappingJsonParseFailureReportsDetail() {
     IcebergExceptionMapper mapper = new IcebergExceptionMapper();
-    JsonParseException cause = new JsonParseException((JsonParser) null, "Unexpected end-of-input");
+    StreamReadException cause = new StreamReadException("Unexpected end-of-input");
 
     Response response =
         mapper.toResponse(new WebApplicationException(cause, Response.Status.BAD_REQUEST));
 
     assertThat(response.getStatus()).isEqualTo(400);
     ErrorResponse parsed = (ErrorResponse) response.getEntity();
-    assertThat(parsed.type()).isEqualTo(JsonParseException.class.getSimpleName());
+    assertThat(parsed.type()).isEqualTo(StreamReadException.class.getSimpleName());
     assertThat(parsed.message()).isEqualTo("Invalid JSON: Unexpected end-of-input");
   }
 
@@ -258,7 +258,7 @@ public class ExceptionMapperTest {
   public void testServerSideJsonErrorUsesIcebergErrorEnvelope() {
     IcebergJsonProcessingExceptionMapper mapper = new IcebergJsonProcessingExceptionMapper();
     Response response =
-        mapper.toResponse(new JsonGenerationException(MESSAGE, new RuntimeException(CAUSE), null));
+        mapper.toResponse(new StreamWriteException(null, MESSAGE, new RuntimeException(CAUSE)));
 
     assertThat(response.getStatus()).isEqualTo(500);
     assertThat(response.getEntity()).isInstanceOf(ErrorResponse.class);
@@ -269,7 +269,7 @@ public class ExceptionMapperTest {
     assertThat(json).contains("\"error\"");
     ErrorResponse parsed = ErrorResponseParser.fromJson(json);
     assertThat(parsed.code()).isEqualTo(500);
-    assertThat(parsed.type()).isEqualTo(JsonGenerationException.class.getSimpleName());
+    assertThat(parsed.type()).isEqualTo(StreamWriteException.class.getSimpleName());
     // Generic, log-correlated message only — no internal exception detail leaked.
     assertThat(parsed.message()).contains("has been logged").doesNotContain(MESSAGE);
   }
@@ -357,7 +357,7 @@ public class ExceptionMapperTest {
                 return new Slf4jLogger(JBOSS_LOGGER);
               }
             },
-            new JsonGenerationException(MESSAGE, new RuntimeException(CAUSE), null),
+            new StreamWriteException(null, MESSAGE, new RuntimeException(CAUSE)),
             Level.ERROR),
         Arguments.of(
             new PolarisExceptionMapper() {
@@ -370,8 +370,9 @@ public class ExceptionMapperTest {
             Level.DEBUG));
   }
 
-  private static class TestJsonProcessingException extends JsonProcessingException {
-    protected TestJsonProcessingException(String msg, JsonLocation loc, Throwable rootCause) {
+  private static class TestJsonProcessingException extends JacksonException {
+    protected TestJsonProcessingException(
+        String msg, TokenStreamLocation loc, Throwable rootCause) {
       super(msg, loc, rootCause);
     }
   }

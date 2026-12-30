@@ -18,14 +18,6 @@
  */
 package org.apache.polaris.service.exception;
 
-import com.fasterxml.jackson.core.JsonGenerationException;
-import com.fasterxml.jackson.core.JsonParseException;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.exc.InvalidDefinitionException;
-import com.fasterxml.jackson.databind.exc.InvalidTypeIdException;
-import com.fasterxml.jackson.databind.exc.MismatchedInputException;
-import com.fasterxml.jackson.databind.exc.ValueInstantiationException;
 import com.google.common.annotations.VisibleForTesting;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -39,11 +31,17 @@ import java.util.regex.Pattern;
 import org.apache.iceberg.rest.responses.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.StreamReadException;
+import tools.jackson.core.exc.StreamWriteException;
+import tools.jackson.databind.exc.InvalidDefinitionException;
+import tools.jackson.databind.exc.InvalidTypeIdException;
+import tools.jackson.databind.exc.MismatchedInputException;
+import tools.jackson.databind.exc.ValueInstantiationException;
 
 /** See Dropwizard's {@code io.dropwizard.jersey.jackson.JsonProcessingExceptionMapper} */
 @Provider
-public class IcebergJsonProcessingExceptionMapper
-    implements ExceptionMapper<JsonProcessingException> {
+public class IcebergJsonProcessingExceptionMapper implements ExceptionMapper<JacksonException> {
 
   private static final Logger LOGGER =
       LoggerFactory.getLogger(IcebergJsonProcessingExceptionMapper.class);
@@ -51,11 +49,11 @@ public class IcebergJsonProcessingExceptionMapper
       Pattern.compile("^Missing required creator property '([^']+)'");
 
   @Override
-  public Response toResponse(JsonProcessingException exception) {
+  public Response toResponse(JacksonException exception) {
     /*
      * If the error is in the JSON generation or an invalid definition, it's a server error.
      */
-    if (exception instanceof JsonGenerationException
+    if (exception instanceof StreamWriteException
         || exception instanceof InvalidDefinitionException) {
       long id = ThreadLocalRandom.current().nextLong();
       getLoggerForExceptionLogging()
@@ -81,7 +79,7 @@ public class IcebergJsonProcessingExceptionMapper
      * Otherwise, it's those pesky users.
      */
     LOGGER.info("Unable to process JSON: {}", exception.getMessage());
-    getLoggerForExceptionLogging().debug("Full JsonProcessingException", exception);
+    getLoggerForExceptionLogging().debug("Full JacksonException", exception);
 
     final String message = clientMessage(exception);
     ErrorResponse icebergErrorResponse =
@@ -102,9 +100,9 @@ public class IcebergJsonProcessingExceptionMapper
    * which are internal detail; the client only needs the property and what is wrong with it. The
    * full exception stays in the debug log above.
    */
-  private static String clientMessage(JsonProcessingException exception) {
+  private static String clientMessage(JacksonException exception) {
     return switch (exception) {
-      case JsonParseException e -> "Invalid JSON: " + e.getOriginalMessage();
+      case StreamReadException e -> "Invalid JSON: " + e.getOriginalMessage();
       case ValueInstantiationException e -> "Invalid value: " + e.getOriginalMessage();
       case InvalidTypeIdException e ->
           "Invalid value: unknown type id '" + e.getTypeId() + "'" + forProperty(e);
@@ -123,14 +121,14 @@ public class IcebergJsonProcessingExceptionMapper
   }
 
   /** The JSON path of the offending property, built from field names and indices only. */
-  private static String forProperty(JsonMappingException exception) {
+  private static String forProperty(JacksonException exception) {
     StringBuilder path = new StringBuilder();
-    for (JsonMappingException.Reference reference : exception.getPath()) {
-      if (reference.getFieldName() != null) {
+    for (JacksonException.Reference reference : exception.getPath()) {
+      if (reference.getPropertyName() != null) {
         if (!path.isEmpty()) {
           path.append('.');
         }
-        path.append(reference.getFieldName());
+        path.append(reference.getPropertyName());
       } else if (reference.getIndex() >= 0) {
         path.append('[').append(reference.getIndex()).append(']');
       }
@@ -140,7 +138,7 @@ public class IcebergJsonProcessingExceptionMapper
 
   /**
    * This function is only present for the {@code ExceptionMapperTest} and must only be used during
-   * once any execution of {@link #toResponse(JsonProcessingException)}.
+   * once any execution of {@link #toResponse(JacksonException)}.
    */
   @VisibleForTesting
   Logger getLoggerForExceptionLogging() {

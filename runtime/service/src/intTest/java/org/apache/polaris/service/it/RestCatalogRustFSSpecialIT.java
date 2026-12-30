@@ -83,7 +83,6 @@ import org.apache.polaris.test.rustfs.RustfsConditionExtension;
 import org.apache.polaris.test.rustfs.RustfsTestResource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
@@ -138,8 +137,13 @@ public class RestCatalogRustFSSpecialIT {
   private PrincipalWithCredentials principalCredentials;
   private String catalogName;
 
-  @BeforeAll
-  void setup(PolarisApiEndpoints apiEndpoints, ClientCredentials credentials) {
+  private boolean initialized;
+
+  private void initialize(PolarisApiEndpoints apiEndpoints, ClientCredentials credentials) {
+    if (initialized) {
+      return;
+    }
+
     endpoints = apiEndpoints;
     s3Client = rustfsAccess.s3Client();
     client = polarisClient(endpoints);
@@ -147,15 +151,21 @@ public class RestCatalogRustFSSpecialIT {
     managementApi = client.managementApi(adminToken);
     storageBase = rustfsAccess.s3BucketUri(BUCKET_URI_PREFIX);
     endpoint = rustfsAccess.s3endpoint();
+    initialized = true;
   }
 
   @AfterAll
   void close() throws Exception {
-    client.close();
+    if (client != null) {
+      client.close();
+      client = null;
+    }
   }
 
   @BeforeEach
-  public void before(TestInfo testInfo) {
+  public void before(
+      TestInfo testInfo, PolarisApiEndpoints apiEndpoints, ClientCredentials credentials) {
+    initialize(apiEndpoints, credentials);
     String principalName = client.newEntityName("test-user");
     principalRoleName = client.newEntityName("test-admin");
     principalCredentials = managementApi.createPrincipalWithRole(principalName, principalRoleName);

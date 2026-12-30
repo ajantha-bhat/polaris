@@ -20,7 +20,6 @@ package org.apache.polaris.service.exception;
 
 import com.azure.core.exception.AzureException;
 import com.azure.core.exception.HttpResponseException;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.google.cloud.BaseServiceException;
 import com.google.cloud.storage.StorageException;
 import com.google.common.annotations.VisibleForTesting;
@@ -66,6 +65,7 @@ import org.slf4j.event.Level;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.sts.model.StsException;
+import tools.jackson.core.JacksonException;
 
 @Provider
 public class IcebergExceptionMapper implements ExceptionMapper<RuntimeException> {
@@ -103,7 +103,7 @@ public class IcebergExceptionMapper implements ExceptionMapper<RuntimeException>
     // failure wrapped on the response-writing path is not the client's fault.
     if (runtimeException instanceof WebApplicationException webApplicationException
         && webApplicationException.getResponse().getStatus() == Status.BAD_REQUEST.getStatusCode()
-        && runtimeException.getCause() instanceof JsonProcessingException jsonException) {
+        && runtimeException.getCause() instanceof JacksonException jsonException) {
       return jsonProcessingExceptionMapper.toResponse(jsonException);
     }
 

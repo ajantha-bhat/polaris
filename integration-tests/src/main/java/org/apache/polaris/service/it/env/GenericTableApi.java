@@ -21,6 +21,7 @@ package org.apache.polaris.service.it.env;
 import static jakarta.ws.rs.core.Response.Status.NO_CONTENT;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.core.Response;
@@ -110,6 +111,10 @@ public class GenericTableApi extends PolarisRestApi {
                 "polaris/v1/{cat}/namespaces/{ns}/generic-tables/{table}",
                 Map.of("cat", catalog, "table", id.name(), "ns", ns))
             .get()) {
+      if (res.getStatus() != Response.Status.OK.getStatusCode()) {
+        throw new ProcessingException(
+            "Loading generic table failed with HTTP status " + res.getStatus());
+      }
       return res.readEntity(LoadGenericTableResponse.class).getTable();
     }
   }

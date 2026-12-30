@@ -21,24 +21,21 @@ package org.apache.polaris.service.config;
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
 import com.fasterxml.jackson.core.StreamReadConstraints;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import io.quarkus.jackson.ObjectMapperCustomizer;
+import io.quarkus.jackson.JsonMapperBuilderCustomizer;
 import io.quarkus.runtime.configuration.MemorySize;
+import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.apache.iceberg.rest.RESTSerializers;
+import org.apache.polaris.iceberg.jackson3.IcebergJackson3Module;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 @Singleton
-public class PolarisIcebergObjectMapperCustomizer implements ObjectMapperCustomizer {
-
-  private static final Logger LOGGER =
-      LoggerFactory.getLogger(PolarisIcebergObjectMapperCustomizer.class);
-
+public class PolarisIcebergObjectMapperCustomizer implements JsonMapperBuilderCustomizer {
   private final long maxBodySize;
 
   @Inject
@@ -47,17 +44,41 @@ public class PolarisIcebergObjectMapperCustomizer implements ObjectMapperCustomi
     this.maxBodySize = MemorySize.of(maxBodySize).asLongValue();
   }
 
+  public PolarisIcebergObjectMapperCustomizer() {
+    this.maxBodySize = MemorySize.of("1M").asLongValue();
+  }
+
+  /** Provides the legacy mapper still used by non-REST event and configuration integrations. */
+  @Produces
+  @Singleton
+  public ObjectMapper legacyObjectMapper() {
+    ObjectMapper objectMapper = new ObjectMapper();
+    customize(objectMapper);
+    return objectMapper;
+  }
+
   @Override
+  public void customize(JsonMapper.Builder builder) {
+    builder
+        .changeDefaultVisibility(v -> v.withFieldVisibility(JsonAutoDetect.Visibility.ANY))
+        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+        .propertyNamingStrategy(PropertyNamingStrategies.KEBAB_CASE)
+        .addModule(new IcebergJackson3Module())
+        .addModule(new ManagementJackson3Module());
+  }
+
+  /** Compatibility hook for non-REST Jackson 2 consumers that have not migrated to Jackson 3. */
   public void customize(ObjectMapper objectMapper) {
     objectMapper.setVisibility(PropertyAccessor.FIELD, JsonAutoDetect.Visibility.ANY);
-    objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-    objectMapper.setPropertyNamingStrategy(new PropertyNamingStrategies.KebabCaseStrategy());
+    objectMapper.configure(
+        com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+    objectMapper.setPropertyNamingStrategy(
+        com.fasterxml.jackson.databind.PropertyNamingStrategies.KEBAB_CASE);
     RESTSerializers.registerAll(objectMapper);
     Serializers.registerSerializers(objectMapper);
     objectMapper
         .getFactory()
         .setStreamReadConstraints(
             StreamReadConstraints.builder().maxDocumentLength(maxBodySize).build());
-    LOGGER.info("Limiting request body size to {} bytes", maxBodySize);
   }
 }

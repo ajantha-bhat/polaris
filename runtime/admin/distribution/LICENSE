@@ -222,10 +222,16 @@ This product bundles and includes code from Netty.
 
 * Maven group:artifact IDs: io.netty:netty-buffer
 * Maven group:artifact IDs: io.netty:netty-codec
+* Maven group:artifact IDs: io.netty:netty-codec-base
+* Maven group:artifact IDs: io.netty:netty-codec-classes-quic
+* Maven group:artifact IDs: io.netty:netty-codec-compression
 * Maven group:artifact IDs: io.netty:netty-codec-dns
 * Maven group:artifact IDs: io.netty:netty-codec-haproxy
 * Maven group:artifact IDs: io.netty:netty-codec-http
 * Maven group:artifact IDs: io.netty:netty-codec-http2
+* Maven group:artifact IDs: io.netty:netty-codec-http3
+* Maven group:artifact IDs: io.netty:netty-codec-marshalling
+* Maven group:artifact IDs: io.netty:netty-codec-protobuf
 * Maven group:artifact IDs: io.netty:netty-codec-socks
 * Maven group:artifact IDs: io.netty:netty-common
 * Maven group:artifact IDs: io.netty:netty-handler
@@ -340,10 +346,11 @@ This product bundles several SmallRye project artifacts.
 * Maven group:artifact IDs: io.smallrye.common:smallrye-common-os
 * Maven group:artifact IDs: io.smallrye.common:smallrye-common-ref
 * Maven group:artifact IDs: io.smallrye.common:smallrye-common-search
-* Maven group:artifact IDs: io.smallrye.common:smallrye-common-vertx-context
+* Maven group:artifact IDs: io.smallrye.common:smallrye-common-vertx5-context
 * Maven group:artifact IDs: io.smallrye.config:smallrye-config
 * Maven group:artifact IDs: io.smallrye.config:smallrye-config-common
 * Maven group:artifact IDs: io.smallrye.config:smallrye-config-core
+* Maven group:artifact IDs: io.smallrye.config:smallrye-config-microprofile
 * Maven group:artifact IDs: io.smallrye.reactive:mutiny
 * Maven group:artifact IDs: io.smallrye.reactive:mutiny-reactive-streams-operators
 * Maven group:artifact IDs: io.smallrye.reactive:mutiny-smallrye-context-propagation
@@ -351,6 +358,7 @@ This product bundles several SmallRye project artifacts.
 * Maven group:artifact IDs: io.smallrye.reactive:smallrye-mutiny-vertx-auth-common
 * Maven group:artifact IDs: io.smallrye.reactive:smallrye-mutiny-vertx-bridge-common
 * Maven group:artifact IDs: io.smallrye.reactive:smallrye-mutiny-vertx-core
+* Maven group:artifact IDs: io.smallrye.reactive:smallrye-mutiny-vertx-health-check
 * Maven group:artifact IDs: io.smallrye.reactive:smallrye-mutiny-vertx-runtime
 * Maven group:artifact IDs: io.smallrye.reactive:smallrye-mutiny-vertx-uri-template
 * Maven group:artifact IDs: io.smallrye.reactive:smallrye-mutiny-vertx-web
@@ -372,6 +380,7 @@ This product bundles Quarkus Amazon Services.
 
 * Maven group:artifact IDs: io.quarkiverse.amazonservices:quarkus-amazon-apache5-client-internal
 * Maven group:artifact IDs: io.quarkiverse.amazonservices:quarkus-amazon-common
+* Maven group:artifact IDs: io.quarkiverse.amazonservices:quarkus-amazon-common-config
 * Maven group:artifact IDs: io.quarkiverse.amazonservices:quarkus-amazon-common-spi
 * Maven group:artifact IDs: io.quarkiverse.amazonservices:quarkus-amazon-dynamodb
 * Maven group:artifact IDs: io.quarkiverse.amazonservices:quarkus-amazon-netty-client-internal
@@ -394,8 +403,6 @@ License: Apache License 2.0 - https://repository.jboss.org/licenses/apache-2.0.t
 
 This product bundles Brotli4j.
 
-* Maven group:artifact IDs: com.aayushatharva.brotli4j:brotli4j
-* Maven group:artifact IDs: com.aayushatharva.brotli4j:service
 
 Project URL: https://github.com/hyperxpro/Brotli4j
 License: Apache License 2.0 - https://github.com/hyperxpro/Brotli4j/blob/v1.16.0/LICENSE
@@ -1351,7 +1358,13 @@ This product bundles VertX.
 * Maven group:artifact IDs: io.vertx:vertx-auth-common
 * Maven group:artifact IDs: io.vertx:vertx-bridge-common
 * Maven group:artifact IDs: io.vertx:vertx-codegen
+* Maven group:artifact IDs: io.vertx:vertx-codegen-api
+* Maven group:artifact IDs: io.vertx:vertx-codegen-json
+* Maven group:artifact IDs: io.vertx:vertx-codegen-processor
 * Maven group:artifact IDs: io.vertx:vertx-core
+* Maven group:artifact IDs: io.vertx:vertx-core-logging
+* Maven group:artifact IDs: io.vertx:vertx-eventbus-bridge-common
+* Maven group:artifact IDs: io.vertx:vertx-health-check
 * Maven group:artifact IDs: io.vertx:vertx-uri-template
 * Maven group:artifact IDs: io.vertx:vertx-web
 * Maven group:artifact IDs: io.vertx:vertx-web-common
@@ -1372,7 +1385,6 @@ License: Eclipse Public License 2.0 - https://www.eclipse.org/legal/epl-2.0
 
 This product bundles Jakarta EL API.
 
-* Maven group:artifact IDs: jakarta.el:jakarta.el-api
 
 Project URL: https://projects.eclipse.org/projects/ee4j.el
 License: Eclipse Public License 2.0 - https://www.eclipse.org/legal/epl-2.0
@@ -1381,7 +1393,7 @@ License: Eclipse Public License 2.0 - https://www.eclipse.org/legal/epl-2.0
 
 This product bundles Jakarta CDI API.
 
-* Maven group:artifact IDs: jakarta.enterprise:jakarta.enterprise.cdi-api
+* Maven group:artifact IDs: jakarta.cdi:jakarta.cdi-api
 
 Project URL: http://cdi-spec.org
 License: Apache License 2.0 - https://www.apache.org/licenses/LICENSE-2.0.txt
@@ -1390,7 +1402,7 @@ License: Apache License 2.0 - https://www.apache.org/licenses/LICENSE-2.0.txt
 
 This product bundles Jakarta Enterprise lang-model.
 
-* Maven group:artifact IDs: jakarta.enterprise:jakarta.enterprise.lang-model
+* Maven group:artifact IDs: jakarta.cdi:jakarta.cdi-lang-model-api
 
 Project URL: https://projects.eclipse.org/projects/ee4j
 License: Apache License 2.0 - https://www.apache.org/licenses/LICENSE-2.0.txt
@@ -1747,7 +1759,6 @@ License: Apache License 2.0 - https://www.apache.org/licenses/LICENSE-2.0.txt
 
 This product bundles LatencyUtils.
 
-* Maven group:artifact IDs: org.latencyutils:LatencyUtils
 
 Project URL: http://latencyutils.github.io/LatencyUtils/
 License: BSD 2-Clause

@@ -127,6 +127,7 @@ dependencies {
   implementation("com.fasterxml.jackson.core:jackson-databind")
   implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-smile")
 
+  implementation(project(":polaris-iceberg-jackson3"))
   implementation(platform(libs.jackson3.bom))
   implementation("com.fasterxml.jackson.core:jackson-annotations")
   implementation("tools.jackson.core:jackson-core")
@@ -156,11 +157,7 @@ dependencies {
   testImplementation("software.amazon.awssdk:kms")
   testImplementation("software.amazon.awssdk:dynamodb")
 
-  testImplementation(enforcedPlatform(libs.quarkus.bom)) {
-    // Quarkus 3.40 downgraded Jackson from 2.22 to 2.21, but we need jackson-annotations version
-    // 2.22 for Jackson 3. Remove this for for the Quarkus 4 upgrade.
-    exclude(group = "com.fasterxml.jackson.core", module = "jackson-annotations")
-  }
+  testImplementation(enforcedPlatform(libs.quarkus.bom))
   testImplementation("io.quarkus:quarkus-junit")
   testImplementation("io.quarkus:quarkus-junit-mockito")
   testImplementation("io.quarkus:quarkus-test-oidc-server")
@@ -261,11 +258,18 @@ tasks.withType(Test::class.java).configureEach {
   maxHeapSize = "4g"
 
   if ("intTest" == name || "cloutTest" == name) {
+    // Quarkus 4's integration-test launcher otherwise forces the application port to zero,
+    // while the test-side HTTP resource registry falls back to its default test port.
+    if ("intTest" == name || "cloudTest" == name) {
+      systemProperty("quarkus.http.port", "8081")
+      systemProperty("quarkus.management.port", "9001")
+    }
+
     val logsDir = buildDir.map { b -> b.asFile.resolve("logs") }
 
     // JVM arguments provider does not interfere with Gradle's cache keys
     jvmArgumentProviders.add(
-      IntTestArgumentProvider(logsDir, quarkusProperties, quarkusTestArgLine),
+      IntTestArgumentProvider(quarkusProperties, quarkusTestArgLine),
     )
 
     // delete files from previous runs
@@ -286,7 +290,6 @@ class IntTestCleanup(
 }
 
 class IntTestArgumentProvider(
-  @get:Internal val logsDir: Provider<File>,
   @get:Input val quarkusProperties: Provider<Map<String, String>>,
   @get:Input val quarkusTestArgLine: String,
 ) : CommandLineArgumentProvider {
@@ -296,14 +299,10 @@ class IntTestArgumentProvider(
     if (quarkusTestArgLine.isNotBlank()) {
       args.add("-Dquarkus.test.arg-line=$quarkusTestArgLine")
     }
-    // This property is not honored in a per-profile application.properties file,
-    // so we need to set it here.
-    args.add("-Dquarkus.log.file.path=${logsDir.get().resolve("polaris.log").absolutePath}")
-
-    // Add `quarkus.*` system properties, other than the ones explicitly set above
+    // Add `quarkus.*` system properties, other than the explicitly managed test argument line.
     quarkusProperties
       .get()
-      .filter { e -> "quarkus.test.arg-line" != e.key && "quarkus.log.file.path" != e.key }
+      .filter { e -> "quarkus.test.arg-line" != e.key }
       .forEach { e -> args.add("${e.key}=${e.value}") }
 
     return args

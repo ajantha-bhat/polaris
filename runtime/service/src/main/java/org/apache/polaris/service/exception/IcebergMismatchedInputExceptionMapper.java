@@ -18,10 +18,10 @@
  */
 package org.apache.polaris.service.exception;
 
-import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
+import tools.jackson.databind.exc.MismatchedInputException;
 
 /**
  * Routes {@link MismatchedInputException} (a request body that does not match the target model, for
@@ -29,11 +29,10 @@ import jakarta.ws.rs.ext.Provider;
  * IcebergJsonProcessingExceptionMapper}.
  *
  * <p>Quarkus ships its own mapper for exactly this exception type ({@code
- * BuiltinMismatchedInputExceptionMapper} in {@code quarkus-rest-jackson}, checked at 3.40.1), which
- * takes precedence over the Polaris mapper registered for the {@code JsonProcessingException}
- * supertype and answers {@code 400} without a body unless the application runs in dev or test mode.
- * Registering a mapper for the same type restores the Iceberg error envelope with a message naming
- * the offending property.
+ * BuiltinMismatchedInputExceptionMapper} in {@code quarkus-rest-jackson}), which takes precedence
+ * over the Polaris mapper registered for the {@code JacksonException} supertype and answers {@code
+ * 400} without a body unless the application runs in dev or test mode. Registering a mapper for the
+ * same type restores the Iceberg error envelope with a message naming the offending property.
  */
 @Provider
 public class IcebergMismatchedInputExceptionMapper
