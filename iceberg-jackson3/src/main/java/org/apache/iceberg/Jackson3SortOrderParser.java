@@ -1,0 +1,150 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+package org.apache.iceberg;
+
+import static org.apache.iceberg.NullOrder.NULLS_FIRST;
+import static org.apache.iceberg.NullOrder.NULLS_LAST;
+
+import java.io.IOException;
+import java.util.Locale;
+import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
+import org.apache.polaris.iceberg.jackson3.IcebergJson;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.JsonNode;
+
+// Adapted from org.apache.iceberg.SortOrderParser for Jackson 3.
+public class Jackson3SortOrderParser {
+  private static final String ORDER_ID = "order-id";
+  private static final String FIELDS = "fields";
+  private static final String DIRECTION = "direction";
+  private static final String NULL_ORDER = "null-order";
+  private static final String TRANSFORM = "transform";
+  private static final String SOURCE_ID = "source-id";
+
+  private Jackson3SortOrderParser() {}
+
+  public static void toJson(SortOrder sortOrder, JsonGenerator generator) throws IOException {
+    generator.writeStartObject();
+    generator.writeNumberProperty(ORDER_ID, sortOrder.orderId());
+    generator.writeName(FIELDS);
+    toJsonFields(sortOrder, generator);
+    generator.writeEndObject();
+  }
+
+  private static String toJson(SortDirection direction) {
+    return direction.toString().toLowerCase(Locale.ROOT);
+  }
+
+  private static String toJson(NullOrder nullOrder) {
+    return nullOrder == NULLS_FIRST ? "nulls-first" : "nulls-last";
+  }
+
+  private static void toJsonFields(SortOrder sortOrder, JsonGenerator generator)
+      throws IOException {
+    generator.writeStartArray();
+    for (SortField field : sortOrder.fields()) {
+      generator.writeStartObject();
+      generator.writeStringProperty(TRANSFORM, field.transform().toString());
+      generator.writeNumberProperty(SOURCE_ID, field.sourceId());
+      generator.writeStringProperty(DIRECTION, toJson(field.direction()));
+      generator.writeStringProperty(NULL_ORDER, toJson(field.nullOrder()));
+      generator.writeEndObject();
+    }
+    generator.writeEndArray();
+  }
+
+  public static void toJson(UnboundSortOrder sortOrder, JsonGenerator generator)
+      throws IOException {
+    generator.writeStartObject();
+    generator.writeNumberProperty(ORDER_ID, sortOrder.orderId());
+    generator.writeName(FIELDS);
+    toJsonFields(sortOrder, generator);
+    generator.writeEndObject();
+  }
+
+  private static void toJsonFields(UnboundSortOrder sortOrder, JsonGenerator generator)
+      throws IOException {
+    generator.writeStartArray();
+    for (UnboundSortOrder.UnboundSortField field : sortOrder.fields()) {
+      generator.writeStartObject();
+      generator.writeStringProperty(TRANSFORM, field.transformAsString());
+      generator.writeNumberProperty(SOURCE_ID, field.sourceId());
+      generator.writeStringProperty(DIRECTION, toJson(field.direction()));
+      generator.writeStringProperty(NULL_ORDER, toJson(field.nullOrder()));
+      generator.writeEndObject();
+    }
+    generator.writeEndArray();
+  }
+
+  public static SortOrder fromJson(Schema schema, JsonNode json, int defaultSortOrderId) {
+    UnboundSortOrder unboundSortOrder = fromJson(json);
+
+    if (unboundSortOrder.orderId() == defaultSortOrderId) {
+      return unboundSortOrder.bind(schema);
+    } else {
+      return unboundSortOrder.bindUnchecked(schema);
+    }
+  }
+
+  public static SortOrder fromJson(Schema schema, JsonNode json) {
+    return fromJson(json).bind(schema);
+  }
+
+  public static UnboundSortOrder fromJson(JsonNode json) {
+    Preconditions.checkArgument(
+        json.isObject(), "Cannot parse sort order from non-object: %s", json);
+    int orderId = IcebergJson.getInt(ORDER_ID, json);
+    UnboundSortOrder.Builder builder = UnboundSortOrder.builder().withOrderId(orderId);
+    buildFromJsonFields(builder, IcebergJson.get(FIELDS, json));
+    return builder.build();
+  }
+
+  private static void buildFromJsonFields(UnboundSortOrder.Builder builder, JsonNode json) {
+    Preconditions.checkArgument(json != null, "Cannot parse null sort order fields");
+    Preconditions.checkArgument(
+        json.isArray(), "Cannot parse sort order fields, not an array: %s", json);
+
+    for (JsonNode element : json) {
+      Preconditions.checkArgument(
+          element.isObject(), "Cannot parse sort field, not an object: %s", element);
+
+      String transform = IcebergJson.getString(TRANSFORM, element);
+      int sourceId = IcebergJson.getInt(SOURCE_ID, element);
+
+      String directionAsString = IcebergJson.getString(DIRECTION, element);
+      SortDirection direction = SortDirection.fromString(directionAsString);
+
+      String nullOrderingAsString = IcebergJson.getString(NULL_ORDER, element);
+      NullOrder nullOrder = toNullOrder(nullOrderingAsString);
+
+      builder.addSortField(transform, sourceId, direction, nullOrder);
+    }
+  }
+
+  private static NullOrder toNullOrder(String nullOrderingAsString) {
+    switch (nullOrderingAsString.toLowerCase(Locale.ROOT)) {
+      case "nulls-first":
+        return NULLS_FIRST;
+      case "nulls-last":
+        return NULLS_LAST;
+      default:
+        throw new IllegalArgumentException("Unexpected null order: " + nullOrderingAsString);
+    }
+  }
+}
